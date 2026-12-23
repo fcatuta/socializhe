@@ -14,7 +14,7 @@ window.delFile=async id=>{if(confirm("Excluir este extrato?")){await api("/state
 load();
 </script></body></html>`;
 
-export defaultexport default { async fetch(request,env) {
+export default { async fetch(request,env) {
  const url=new URL(request.url), cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,PUT,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type"};
  if(request.method==="OPTIONS")return new Response(null,{headers:cors});
  const json=(d,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json; charset=utf-8",...cors}});
