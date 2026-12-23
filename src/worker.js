@@ -47,7 +47,22 @@ export default { async fetch(request,env) {
  const audit=(action,type,id)=>run("INSERT INTO audit_log (id,actor_email,action,entity_type,entity_id,created_at,details_json) VALUES (?,?,?,?,?,?,?)",crypto.randomUUID(),"shared",action,type,id,new Date().toISOString(),"{}");
  try{
   await ensureSchema(env);
-  if(url.pathname==="/"&&request.method==="GET")return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+  if(url.pathname==="/"&&request.method==="GET"){
+   const totals=await all("SELECT direction,status,SUM(amount_cents) total FROM transactions GROUP BY direction,status");
+   const income=Number(totals.results.find(x=>x.direction==="income"&&x.status==="received")?.total||0);
+   const expense=Number(totals.results.find(x=>x.direction==="expense"&&x.status==="received")?.total||0);
+   const pending=Number(totals.results.filter(x=>x.direction==="income"&&x.status==="pending").reduce((n,x)=>n+Number(x.total||0),0));
+   const txs=await all("SELECT id,transaction_date,description,amount_cents,direction,category FROM transactions ORDER BY transaction_date DESC,created_at DESC");
+   const money=n=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(n/100);
+   const safe=v=>String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+   let page=html.replace('<div id="balance" class="value">R$ 0,00</div>','<div id="balance" class="value">'+money(income-expense)+'</div>')
+    .replace('<div id="income" class="value green">R$ 0,00</div>','<div id="income" class="value green">'+money(income)+'</div>')
+    .replace('<div id="expense" class="value red">R$ 0,00</div>','<div id="expense" class="value red">'+money(expense)+'</div>')
+    .replace('<div id="pending" class="value">R$ 0,00</div>','<div id="pending" class="value">'+money(pending)+'</div>');
+   const trs=txs.results.map(x=>'<tr><td>'+x.transaction_date.split("-").reverse().join("/")+'</td><td>'+safe(x.description)+'</td><td class="hide">'+safe(x.category||"—")+'</td><td>'+(x.direction==="income"?"Receita":"Despesa")+(x.status==="pending"?" · Pendente":"")+'</td><td class="right">'+money(x.amount_cents)+'</td><td></td></tr>').join("");
+   page=page.replace('<tbody id="rows"></tbody>','<tbody id="rows">'+trs+'</tbody>').replace('<div id="empty" class="empty" hidden>Nenhum lançamento encontrado.</div>',txs.results.length?'<div id="empty" class="empty" hidden>Nenhum lançamento encontrado.</div>':'<div id="empty" class="empty">Nenhum lançamento encontrado.</div>');
+   return new Response(page,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store, no-cache, must-revalidate"}});
+  }
   if(!url.pathname.startsWith("/api/"))return new Response("Not found",{status:404});
   if(url.pathname==="/api/summary"&&request.method==="GET"){
    const w=[],a=[];if(url.searchParams.get("from")){w.push("transaction_date>=?");a.push(url.searchParams.get("from"))}if(url.searchParams.get("to")){w.push("transaction_date<=?");a.push(url.searchParams.get("to"))}
